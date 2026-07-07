@@ -1,0 +1,24 @@
+{
+  "name": "bogie",
+  "version": "1.0.0",
+  "description": "Bogie — a film-noir web detective. Traceroute, CDN, hosting & domain case files.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "express": "^5.2.1",
+    "psl": "^1.15.0",
+    "whoiser": "^2.0.0-beta.10"
+  }
+}

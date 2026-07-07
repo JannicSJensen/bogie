@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bogie &mdash; Web Detective Agency</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A9%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Special+Elite&family=Courier+Prime:ital@0;1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/style.css?v=3" />
+</head>
+<body>
+  <div class="grain"></div>
+  <div class="blinds"></div>
+  <div class="vignette"></div>
+
+  <header class="topbar" id="topbar" hidden>
+    <div class="brand">
+      <span class="brand-icon">&#127902;</span>
+      <div class="brand-text">
+        <span class="brand-name">BOGIE</span>
+        <span class="brand-tagline">Private eye for the World Wide Web</span>
+      </div>
+    </div>
+    <div id="topbar-search-slot" class="topbar-search-slot"></div>
+  </header>
+
+  <section class="landing-hero" id="landing-hero">
+    <div class="landing-brand">
+      <span class="brand-icon-big">&#127902;</span>
+      <h1 class="brand-name-big">BOGIE</h1>
+      <p class="brand-tagline-big">Private eye for the World Wide Web</p>
+    </div>
+    <div id="landing-search-slot" class="landing-search-slot">
+      <form id="search-form" class="search-form">
+        <input id="domain-input" type="text" placeholder="Give me a name&hellip; example.com" autocomplete="off" required />
+        <button type="submit" id="inspect-btn">Investigate</button>
+      </form>
+    </div>
+    <p class="landing-flavor">Every site's got a story, and a few things it'd rather not say.<br />
+    Feed me a domain &mdash; I'll pull the DNS, the hosting, the CDN, the certificate,<br />
+    the paper trail, and the route it took to get here.</p>
+  </section>
+
+  <div class="status-bar">
+    <div id="loading" class="loading" hidden><div class="spinner"></div><span>Casing the joint&hellip;</span></div>
+    <div id="error-banner" class="error-banner" hidden></div>
+  </div>
+
+  <nav class="tabs" id="tabs" hidden>
+    <button class="tab-btn active" data-tab="overview">Case File</button>
+    <button class="tab-btn" data-tab="dns">DNS</button>
+    <button class="tab-btn" data-tab="cdn">CDN</button>
+    <button class="tab-btn" data-tab="hosting">Hosting</button>
+    <button class="tab-btn" data-tab="bgp">BGP</button>
+    <button class="tab-btn" data-tab="ssl">SSL / TLS</button>
+    <button class="tab-btn" data-tab="security">Security</button>
+    <button class="tab-btn" data-tab="content">The Page</button>
+    <button class="tab-btn" data-tab="headers">Headers</button>
+    <button class="tab-btn" data-tab="whois">WHOIS</button>
+    <button class="tab-btn" data-tab="footprint">Footprint</button>
+    <button class="tab-btn" data-tab="traceroute">The Trail</button>
+  </nav>
+
+  <main id="app">
+    <section id="tab-overview" class="tab-panel"></section>
+    <section id="tab-dns" class="tab-panel" hidden></section>
+    <section id="tab-cdn" class="tab-panel" hidden></section>
+    <section id="tab-hosting" class="tab-panel" hidden></section>
+    <section id="tab-bgp" class="tab-panel" hidden></section>
+    <section id="tab-ssl" class="tab-panel" hidden></section>
+    <section id="tab-security" class="tab-panel" hidden></section>
+    <section id="tab-content" class="tab-panel" hidden></section>
+    <section id="tab-headers" class="tab-panel" hidden></section>
+    <section id="tab-whois" class="tab-panel" hidden></section>
+    <section id="tab-footprint" class="tab-panel" hidden>
+      <div class="traceroute-toolbar">
+        <button id="run-footprint" class="secondary-btn">Pull the File</button>
+        <span id="footprint-status" class="muted"></span>
+      </div>
+      <div id="footprint-results"></div>
+    </section>
+    <section id="tab-traceroute" class="tab-panel" hidden>
+      <div class="traceroute-toolbar">
+        <button id="run-traceroute" class="secondary-btn">Follow the Trail</button>
+        <span id="traceroute-status" class="muted"></span>
+      </div>
+      <div id="globe-wrap" class="globe-wrap">
+        <div id="globe" class="globe"></div>
+        <div class="globe-hint">Drag to spin the globe &middot; scroll to zoom</div>
+      </div>
+      <div id="traceroute-table-wrap"></div>
+    </section>
+  </main>
+
+  <footer class="footer">Of all the domains, in all the world, you had to walk into mine.</footer>
+
+  <script src="https://unpkg.com/globe.gl@2.46.1"></script>
+  <script src="/js/app.js?v=5"></script>
+</body>
+</html>
