@@ -37,14 +37,20 @@ Inspired by [geotraceroute.com](https://geotraceroute.com/), [cdnplanet.com/tool
   (including sitemap-index support), Open Graph/Twitter Card social tags, and a sample of
   internal vs. external links found on the page.
 - **WHOIS** — registrar, creation/expiry/updated dates, name servers, domain status.
-- **Footprint** — on-demand (like Traceroute, since some of these are slow): certificate-
-  transparency associated hosts (crt.sh), Wayback Machine archive history, Tranco global
-  ranking, an estimated carbon footprint + green-hosting check, a common-port scan, and DNS
-  blocklist detection (compares resolution across filtering DoH resolvers vs. a baseline).
+- **Footprint** — certificate-transparency associated hosts (crt.sh), Wayback Machine archive
+  history, Tranco global ranking, an estimated carbon footprint + green-hosting check, a
+  common-port scan, and DNS blocklist detection (compares resolution across filtering DoH
+  resolvers vs. a baseline).
 - **Traceroute** — runs the OS-native `tracert`/`traceroute`, geolocates every hop, and plots
   the path as glowing arcs on a draggable, spinning 3D globe (drag to rotate, scroll to zoom).
   If the network blocks ICMP outright (common on corporate firewalls/VPNs), it falls back to
   a direct "you → the mark" arc built from IP geolocation instead of showing a blank result.
+
+Footprint and Traceroute are the two slow checks (crt.sh, Wayback, and a live traceroute can
+each take up to a minute) — both kick off automatically in the background the moment you
+submit a domain, so their tabs are already populated (or filling in) by the time you click
+over. The "Pull the File" / "Follow the Trail" buttons still work too, for re-running either
+one on demand.
 
 ## Getting started
 

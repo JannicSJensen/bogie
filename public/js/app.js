@@ -76,6 +76,14 @@ async function runAnalysis(rawDomain) {
     renderHeaders(data.site);
     renderWhois(data.whois);
     showActiveTab();
+
+    // Footprint and Traceroute are the two slow, on-demand checks (crt.sh,
+    // Wayback, and a live tracert/traceroute can each take up to a minute).
+    // Kick them off automatically in the background so both tabs are
+    // populated by the time the user clicks over, but don't await them here
+    // — the main case file above should never wait on these.
+    runFootprint();
+    runTraceroute();
   } catch (err) {
     showError(err.message);
   } finally {
@@ -763,8 +771,9 @@ function resetFootprintTab() {
   el('footprint-results').innerHTML = '';
 }
 
-el('run-footprint').addEventListener('click', async () => {
+async function runFootprint() {
   if (!state.domain) return;
+  const requestedDomain = state.domain;
   const btn = el('run-footprint');
   const status = el('footprint-status');
   btn.disabled = true;
@@ -773,18 +782,25 @@ el('run-footprint').addEventListener('click', async () => {
 
   try {
     const bodyBytes = state.data?.site?.bodyBytes || '';
-    const res = await fetch(`/api/footprint?domain=${encodeURIComponent(state.domain)}&bodyBytes=${bodyBytes}`);
+    const res = await fetch(`/api/footprint?domain=${encodeURIComponent(requestedDomain)}&bodyBytes=${bodyBytes}`);
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || 'Footprint lookup failed');
+
+    if (state.domain !== requestedDomain) return; // a newer search has since started; discard stale results
 
     status.textContent = 'Dossier complete.';
     renderFootprint(data);
   } catch (err) {
+    if (state.domain !== requestedDomain) return;
     status.textContent = '';
     el('footprint-results').innerHTML = `<div class="card"><p class="muted">${escapeHtml(err.message)}</p></div>`;
   } finally {
-    btn.disabled = false;
+    if (state.domain === requestedDomain) btn.disabled = false;
   }
+}
+
+el('run-footprint').addEventListener('click', () => {
+  runFootprint();
 });
 
 function renderFootprint(data) {
@@ -942,8 +958,9 @@ function ensureGlobe() {
   return globe;
 }
 
-el('run-traceroute').addEventListener('click', async () => {
+async function runTraceroute() {
   if (!state.domain) return;
+  const requestedDomain = state.domain;
   const btn = el('run-traceroute');
   const status = el('traceroute-status');
   const globe = ensureGlobe();
@@ -954,9 +971,11 @@ el('run-traceroute').addEventListener('click', async () => {
   globe.arcsData([]).pointsData([]).ringsData([]);
 
   try {
-    const res = await fetch(`/api/traceroute?host=${encodeURIComponent(state.domain)}`);
+    const res = await fetch(`/api/traceroute?host=${encodeURIComponent(requestedDomain)}`);
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || 'Traceroute failed');
+
+    if (state.domain !== requestedDomain) return; // a newer search has since started; discard stale results
 
     state.lastTraceroute = data;
     renderTracerouteTable(data);
@@ -970,11 +989,16 @@ el('run-traceroute').addEventListener('click', async () => {
       status.textContent = `${data.hops.length} hops · ${data.command}`;
     }
   } catch (err) {
+    if (state.domain !== requestedDomain) return;
     status.textContent = '';
     el('traceroute-table-wrap').innerHTML = `<div class="card"><p class="muted">${escapeHtml(err.message)}</p></div>`;
   } finally {
-    btn.disabled = false;
+    if (state.domain === requestedDomain) btn.disabled = false;
   }
+}
+
+el('run-traceroute').addEventListener('click', () => {
+  runTraceroute();
 });
 
 function renderTracerouteTable(data) {
