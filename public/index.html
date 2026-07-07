@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Special+Elite&family=Courier+Prime:ital@0;1&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=3" />
+<link rel="stylesheet" href="/css/style.css?v=4" />
 </head>
 <body>
   <div class="grain"></div>
@@ -54,12 +54,15 @@
     <button class="tab-btn" data-tab="cdn">CDN</button>
     <button class="tab-btn" data-tab="hosting">Hosting</button>
     <button class="tab-btn" data-tab="bgp">BGP</button>
+    <button class="tab-btn" data-tab="pivot">Pivot</button>
     <button class="tab-btn" data-tab="ssl">SSL / TLS</button>
     <button class="tab-btn" data-tab="security">Security</button>
     <button class="tab-btn" data-tab="content">The Page</button>
     <button class="tab-btn" data-tab="headers">Headers</button>
     <button class="tab-btn" data-tab="whois">WHOIS</button>
     <button class="tab-btn" data-tab="footprint">Footprint</button>
+    <button class="tab-btn" data-tab="caselog">Case Log</button>
+    <button class="tab-btn" data-tab="screenshot">Snapshot</button>
     <button class="tab-btn" data-tab="traceroute">The Trail</button>
   </nav>
 
@@ -69,7 +72,25 @@
     <section id="tab-cdn" class="tab-panel" hidden></section>
     <section id="tab-hosting" class="tab-panel" hidden></section>
     <section id="tab-bgp" class="tab-panel" hidden></section>
-    <section id="tab-ssl" class="tab-panel" hidden></section>
+    <section id="tab-pivot" class="tab-panel" hidden>
+      <div class="traceroute-toolbar">
+        <button id="run-typosquat" class="secondary-btn">Scan for Lookalikes</button>
+        <span id="typosquat-status" class="muted"></span>
+      </div>
+      <div id="pivot-results"></div>
+      <div id="typosquat-results"></div>
+    </section>
+    <section id="tab-ssl" class="tab-panel" hidden>
+      <div id="ssl-basic-results"></div>
+      <div class="card">
+        <h3>Full TLS Grade (SSL Labs)</h3>
+        <div class="traceroute-toolbar" style="margin-bottom:12px;">
+          <button id="run-ssllabs" class="secondary-btn">Run the Full Workup</button>
+          <span id="ssllabs-status" class="muted"></span>
+        </div>
+        <div id="ssllabs-results"></div>
+      </div>
+    </section>
     <section id="tab-security" class="tab-panel" hidden></section>
     <section id="tab-content" class="tab-panel" hidden></section>
     <section id="tab-headers" class="tab-panel" hidden></section>
@@ -80,6 +101,14 @@
         <span id="footprint-status" class="muted"></span>
       </div>
       <div id="footprint-results"></div>
+    </section>
+    <section id="tab-caselog" class="tab-panel" hidden></section>
+    <section id="tab-screenshot" class="tab-panel" hidden>
+      <div class="traceroute-toolbar">
+        <button id="run-screenshot" class="secondary-btn">Take the Shot</button>
+        <span id="screenshot-status" class="muted"></span>
+      </div>
+      <div id="screenshot-results"></div>
     </section>
     <section id="tab-traceroute" class="tab-panel" hidden>
       <div class="traceroute-toolbar">
@@ -97,6 +126,6 @@
   <footer class="footer">Of all the domains, in all the world, you had to walk into mine.</footer>
 
   <script src="https://unpkg.com/globe.gl@2.46.1"></script>
-  <script src="/js/app.js?v=6"></script>
+  <script src="/js/app.js?v=7"></script>
 </body>
 </html>

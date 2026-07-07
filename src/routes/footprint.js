@@ -8,6 +8,7 @@ const { getRanking } = require('../lib/ranking');
 const { getCarbonEstimate } = require('../lib/carbon');
 const { scanPorts } = require('../lib/ports');
 const { checkBlocklists } = require('../lib/blocklist');
+const { checkThreatFeeds } = require('../lib/threatFeed');
 
 const router = express.Router();
 
@@ -30,13 +31,14 @@ router.get('/footprint', async (req, res) => {
 
   const bodyBytes = Number(req.query.bodyBytes) || null;
 
-  const [assocResult, archiveResult, rankingResult, carbonResult, portsResult, blocklistResult] = await Promise.allSettled([
+  const [assocResult, archiveResult, rankingResult, carbonResult, portsResult, blocklistResult, threatFeedResult] = await Promise.allSettled([
     getAssociatedHosts(domain),
     getArchiveHistory(domain),
     getRanking(domain),
     getCarbonEstimate(domain, bodyBytes),
     scanPorts(domain),
     checkBlocklists(domain),
+    checkThreatFeeds(domain),
   ]);
 
   const pick = (result) => (result.status === 'fulfilled' ? result.value : { error: result.reason?.message });
@@ -49,6 +51,7 @@ router.get('/footprint', async (req, res) => {
     carbon: pick(carbonResult),
     ports: pick(portsResult),
     blocklist: pick(blocklistResult),
+    threatFeed: pick(threatFeedResult),
   });
 });
 

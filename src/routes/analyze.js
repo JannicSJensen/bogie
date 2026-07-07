@@ -17,6 +17,11 @@ const { parsePageContent } = require('../lib/pageContent');
 const { getDnssecStatus } = require('../lib/dnssec');
 const { getEmailAuth } = require('../lib/emailAuth');
 const { evaluateSecurityHeaders } = require('../lib/securityHeaders');
+const { getFaviconInfo } = require('../lib/favicon');
+const { findTrackingIds } = require('../lib/trackingIds');
+const { getCoHostedDomains } = require('../lib/coHosted');
+const { recordSnapshotAndDiff, getNotes } = require('../lib/casebook');
+const { detectTechStack } = require('../lib/techStack');
 
 const router = express.Router();
 
@@ -85,7 +90,15 @@ router.get('/analyze', async (req, res) => {
   const pageContent = site.body ? parsePageContent(site.body, site.finalUrl || `https://${domain}`) : { error: 'No page content fetched' };
   const securityHeaders = evaluateSecurityHeaders(site.headers);
 
-  res.json({
+  const [faviconResult, coHostedResult] = await Promise.allSettled([
+    getFaviconInfo(site.body, site.finalUrl || `https://${domain}`),
+    hosting && hosting.ip ? getCoHostedDomains(hosting.ip) : Promise.resolve({ error: 'No resolved IP to reverse-lookup.' }),
+  ]);
+
+  const trackingIds = findTrackingIds(site.body);
+  const techStack = detectTechStack(site.body, site.headers, cookies.map((c) => c.name));
+
+  const result = {
     domain,
     dns: dnsRecords,
     site,
@@ -102,7 +115,24 @@ router.get('/analyze', async (req, res) => {
     dnssec: dnssecResult.status === 'fulfilled' ? dnssecResult.value : { error: dnssecResult.reason?.message },
     emailAuth: emailAuthResult.status === 'fulfilled' ? emailAuthResult.value : { error: emailAuthResult.reason?.message },
     securityHeaders,
-  });
+    favicon: faviconResult.status === 'fulfilled' ? faviconResult.value : { error: faviconResult.reason?.message },
+    trackingIds,
+    coHosted: coHostedResult.status === 'fulfilled' ? coHostedResult.value : { error: coHostedResult.reason?.message },
+    techStack,
+  };
+
+  // Case history: diff this run against the last saved snapshot for this
+  // domain, then persist the new one. Local, file-based, best-effort — a
+  // storage hiccup here should never break the rest of the report.
+  try {
+    result.history = await recordSnapshotAndDiff(domain, result);
+    result.notes = await getNotes(domain);
+  } catch (err) {
+    result.history = { error: err.message };
+    result.notes = [];
+  }
+
+  res.json(result);
 });
 
 module.exports = router;

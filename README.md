@@ -28,29 +28,41 @@ Inspired by [geotraceroute.com](https://geotraceroute.com/), [cdnplanet.com/tool
 - **Hosting** — resolves the origin IP and looks up organization/ISP/ASN/geo via ip-api.com.
 - **BGP** — origin ASN, AS holder, announced prefix, RIR allocation, RPKI ROA validation, and
   observed BGP neighbour relationships (upstreams/peers), all via RIPEstat's public data API.
+- **Pivot** — attribution & investigation-pivoting tools: a Shodan-compatible favicon mmh3
+  hash (find other infrastructure serving the identical icon), shared analytics/tracking IDs
+  (GA/GTM/FB Pixel/AdSense — the same ID on two "unrelated" sites is a strong same-operator
+  signal), co-hosted domains (reverse-IP lookup), and an on-demand typosquat/lookalike-domain
+  scanner (dnstwist-style permutations, checked for actual registration).
 - **SSL/TLS** — certificate subject, issuer, validity window, protocol, cipher, SANs, and
-  chain-trust status.
+  chain-trust status, plus an on-demand full TLS configuration grade (A–F) via Qualys SSL Labs.
 - **Headers** — full HTTP response header dump, status, full redirect chain (every hop), response time.
 - **Security** — HTTP security header audit (HSTS/CSP/X-Frame-Options/etc. pass-fail), DNSSEC
   status, parsed email authentication (SPF/DMARC/BIMI/common DKIM selectors), and security.txt.
-- **The Page** — cookies (with Secure/HttpOnly/SameSite flags), robots.txt rules, sitemap
-  (including sitemap-index support), Open Graph/Twitter Card social tags, and a sample of
-  internal vs. external links found on the page.
+- **The Page** — tech-stack fingerprinting (CMS, JS frameworks, analytics, payments, cookie
+  consent, chat widgets, server/language), cookies (with Secure/HttpOnly/SameSite flags),
+  robots.txt rules, sitemap (including sitemap-index support), Open Graph/Twitter Card social
+  tags, and a sample of internal vs. external links found on the page.
 - **WHOIS** — registrar, creation/expiry/updated dates, name servers, domain status.
 - **Footprint** — certificate-transparency associated hosts (crt.sh), Wayback Machine archive
   history, Tranco global ranking, an estimated carbon footprint + green-hosting check, a
-  common-port scan, and DNS blocklist detection (compares resolution across filtering DoH
-  resolvers vs. a baseline).
+  common-port scan, DNS blocklist detection, and a check against OpenPhish's active-phishing feed.
+- **Case Log** — a local, file-based case history for every domain you investigate: each run is
+  diffed against the last one (IP, ASN, registrar, name servers, CDN, TLS cert issuer/serial/
+  expiry), so you can see exactly what changed since you last looked. Also holds freeform
+  investigator notes you can pin to the case and delete later.
+- **Snapshot** — an on-demand full-page screenshot of the site, captured headlessly.
 - **Traceroute** — runs the OS-native `tracert`/`traceroute`, geolocates every hop, and plots
   the path as glowing arcs on a draggable, spinning 3D globe (drag to rotate, scroll to zoom).
   If the network blocks ICMP outright (common on corporate firewalls/VPNs), it falls back to
   a direct "you → the mark" arc built from IP geolocation instead of showing a blank result.
 
-Footprint and Traceroute are the two slow checks (crt.sh, Wayback, and a live traceroute can
-each take up to a minute) — both kick off automatically in the background the moment you
-submit a domain, so their tabs are already populated (or filling in) by the time you click
-over. The "Pull the File" / "Follow the Trail" buttons still work too, for re-running either
-one on demand.
+Footprint and Traceroute are the two slow checks that were already part of the default flow
+(crt.sh, Wayback, and a live traceroute can each take up to a minute) — both kick off
+automatically in the background the moment you submit a domain, so their tabs are already
+populated (or filling in) by the time you click over. The "Pull the File" / "Follow the
+Trail" buttons still work too, for re-running either one on demand. Pivot's typosquat scan,
+SSL Labs' full grade, and the Snapshot screenshot stay manual/on-demand — they're either
+slower still or not something every investigation needs.
 
 ## Getting started
 
@@ -105,6 +117,29 @@ Then open http://localhost:3000 and enter a domain (e.g. `example.com` or a full
   a handful of very common selector names (Google Workspace, Microsoft 365, Mailchimp, generic
   defaults); a domain can have valid DKIM under a selector we don't check and still show "none
   found" here.
+- **Favicon hash** is computed to be byte-compatible with Shodan's `http.favicon.hash` search
+  (verified against a real `mmh3` computation) — paste the hash straight into a Shodan search
+  to find other infrastructure serving the identical icon. A match is a strong signal, not
+  proof; plenty of legitimate software reuses the same default favicon.
+- **Co-hosted domains** uses HackerTarget's free reverse-IP API, which is rate-limited per
+  source IP per day. On large shared-hosting platforms (Cloudflare, big CDNs, etc.) a long
+  neighbor list mostly reflects "many unrelated customers on the same edge," not a real link.
+- **Typosquat scan** checks a bounded, curated set of ~60 permutations (omission, doubling,
+  adjacent-key substitution, transposition, a handful of homoglyphs, hyphenation, common TLD
+  swaps) — not an exhaustive list. A registered lookalike isn't automatically malicious; big
+  brands often register their own defensive variants.
+- **Case history** is stored locally as plain JSON under `data/casebook/` (gitignored) — one
+  file per domain, capped at the last 50 snapshots. There's no cloud sync; back it up yourself
+  if it matters to you.
+- **SSL Labs grade** can take 1-3 minutes on a domain's first-ever scan; Bogie polls for up to
+  45 seconds and returns whatever it has, with a note to check back. SSL Labs caches completed
+  results for 24h server-side, so a follow-up click usually resolves instantly.
+- **Screenshot** launches a headless copy of your system's installed Microsoft Edge (via
+  Playwright's `msedge` channel) rather than bundling a separate Chromium download — so it
+  requires Edge to be installed, but keeps `npm install` lightweight.
+- **Threat feed check** uses OpenPhish's free community feed of currently-active phishing
+  URLs — a point-in-time snapshot, not a comprehensive database. "Clean" means "not on this
+  one free list right now," not "verified safe."
 
 ## Project structure
 
@@ -112,8 +147,13 @@ Then open http://localhost:3000 and enter a domain (e.g. `example.com` or a full
 server.js                    Express entrypoint
 src/lib/                      Core inspection logic (DNS, WHOIS, SSL, CDN, hosting, BGP,
                                cookies, robots.txt, security.txt, sitemap, page content,
-                               DNSSEC, email auth, security headers, associated hosts,
-                               archive history, ranking, carbon, ports, blocklist, traceroute, geo)
-src/routes/                   Express routes: /api/analyze, /api/traceroute, /api/footprint
+                               DNSSEC, email auth, security headers, favicon hash, tracking
+                               IDs, co-hosted domains, typosquat scan, case history/notes,
+                               tech stack, SSL Labs grade, threat feed, screenshot,
+                               associated hosts, archive history, ranking, carbon, ports,
+                               blocklist, traceroute, geo)
+src/routes/                   Express routes: /api/analyze, /api/traceroute, /api/footprint,
+                               /api/notes, /api/typosquat, /api/ssllabs, /api/screenshot
 public/                        Static frontend (vanilla HTML/CSS/JS + globe.gl/Three.js + cheerio server-side)
+data/casebook/                 Local per-domain case history + notes (gitignored)
 ```

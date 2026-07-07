@@ -427,3 +427,44 @@ code, .mono { font-family: var(--body); font-size: 12.5px; color: var(--text-dim
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: #0d0d0c; }
 ::-webkit-scrollbar-thumb { background: #3a3a38; border-radius: var(--radius); }
+
+/* ---------- Case Log notes ---------- */
+
+.note-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.note-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: #0f0f0e;
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.note-form textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px rgba(242, 237, 224, 0.25); }
+.note-form textarea::placeholder { color: #6b675e; font-style: italic; }
+.note-form .secondary-btn { align-self: flex-end; }
+
+.note-list { display: flex; flex-direction: column; gap: 10px; }
+.note-row {
+  background: var(--panel-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.note-text { font-family: var(--body); font-size: 13.5px; line-height: 1.6; color: var(--text); white-space: pre-wrap; margin-bottom: 8px; }
+.note-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--type); font-size: 11px; }
+.note-delete {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: var(--radius);
+  width: 22px;
+  height: 22px;
+  line-height: 1;
+  font-size: 14px;
+  padding: 0;
+}
+.note-delete:hover { color: var(--bad); border-color: var(--bad); }

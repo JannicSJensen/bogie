@@ -65,16 +65,20 @@ async function runAnalysis(rawDomain) {
     el('tabs').hidden = false;
     resetTracerouteTab();
     resetFootprintTab();
+    resetPivotTab();
+    resetScreenshotTab();
     renderOverview(data);
     renderDns(data.dns);
     renderCdn(data.cdn);
     renderHosting(data.hosting);
     renderBgp(data.bgp);
+    renderPivot(data);
     renderSsl(data.ssl);
     renderSecurity(data);
     renderContent(data);
     renderHeaders(data.site);
     renderWhois(data.whois);
+    renderCaseLog(data);
     showActiveTab();
 
     // Footprint and Traceroute are the two slow, on-demand checks (crt.sh,
@@ -482,7 +486,7 @@ function renderHosting(hosting) {
 
 function renderSsl(ssl) {
   if (!ssl || !ssl.supported) {
-    el('tab-ssl').innerHTML = `<div class="card"><p class="muted">No TLS certificate available: ${escapeHtml(ssl?.error || 'site does not serve HTTPS')}</p></div>`;
+    el('ssl-basic-results').innerHTML = `<div class="card"><p class="muted">No TLS certificate available: ${escapeHtml(ssl?.error || 'site does not serve HTTPS')}</p></div>`;
     return;
   }
 
@@ -494,7 +498,7 @@ function renderSsl(ssl) {
     ? `<span class="badge warn">Expiring in ${ssl.daysRemaining} days</span>`
     : `<span class="badge good">Valid (${ssl.daysRemaining} days remaining)</span>`;
 
-  el('tab-ssl').innerHTML = `
+  el('ssl-basic-results').innerHTML = `
     <div class="card">
       <h3>Certificate</h3>
       <div class="grid">
@@ -515,6 +519,48 @@ function renderSsl(ssl) {
     </div>
   `;
 }
+
+async function runSslLabs() {
+  if (!state.domain) return;
+  const requestedDomain = state.domain;
+  const btn = el('run-ssllabs');
+  const status = el('ssllabs-status');
+  btn.disabled = true;
+  status.textContent = 'Kicking off the full battery of TLS tests… first-ever scans can take a couple of minutes.';
+  el('ssllabs-results').innerHTML = '';
+
+  try {
+    const res = await fetch(`/api/ssllabs?domain=${encodeURIComponent(requestedDomain)}`);
+    const data = await res.json();
+    if (state.domain !== requestedDomain) return;
+    if (data.error) throw new Error(data.error);
+
+    const rows = (data.endpoints || [])
+      .map(
+        (e) => `<tr>
+          <td class="mono">${escapeHtml(e.ipAddress)}</td>
+          <td><span class="badge ${e.grade && e.grade.startsWith('A') ? 'good' : e.grade && e.grade.startsWith('B') ? 'warn' : 'bad'}">${escapeHtml(e.grade || e.statusMessage || 'Pending')}</span></td>
+          <td>${e.hasWarnings ? '<span class="badge warn">Warnings</span>' : '<span class="badge good">Clean</span>'}</td>
+          <td>${e.isExceptional ? '<span class="badge good">Exceptional</span>' : '—'}</td>
+        </tr>`
+      )
+      .join('');
+
+    status.textContent = data.complete ? 'Assessment complete.' : 'Still in progress — check back shortly.';
+    el('ssllabs-results').innerHTML = `
+      ${data.note ? `<p class="muted" style="margin-bottom:12px;">${escapeHtml(data.note)}</p>` : ''}
+      <table><thead><tr><th>Endpoint</th><th>Grade</th><th>Warnings</th><th>Notes</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">No endpoint data yet.</td></tr>'}</tbody></table>
+    `;
+  } catch (err) {
+    if (state.domain !== requestedDomain) return;
+    status.textContent = '';
+    el('ssllabs-results').innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  } finally {
+    if (state.domain === requestedDomain) btn.disabled = false;
+  }
+}
+
+el('run-ssllabs').addEventListener('click', () => runSslLabs());
 
 // ---------- Security ----------
 
@@ -589,7 +635,7 @@ function renderSecurity(data) {
 // ---------- Content (cookies, robots, sitemap, social tags, links) ----------
 
 function renderContent(data) {
-  const { cookies, robots, sitemap, pageContent } = data;
+  const { cookies, robots, sitemap, pageContent, techStack } = data;
 
   const cookieRows = (cookies || [])
     .map(
@@ -619,6 +665,22 @@ function renderContent(data) {
   const externalLinks = pageContent?.links?.external || [];
 
   el('tab-content').innerHTML = `
+    <div class="card">
+      <h3>Tech Stack</h3>
+      ${
+        techStack && techStack.matches.length
+          ? Object.entries(techStack.byCategory)
+              .map(
+                ([category, names]) => `<div style="margin-bottom:10px;">
+                  <span class="label" style="font-family:var(--type); font-size:11px; text-transform:uppercase; color:var(--muted);">${escapeHtml(category)}</span>
+                  <div class="pill-row" style="margin-top:6px;">${names.map((n) => `<span class="pill mono">${escapeHtml(n)}</span>`).join('')}</div>
+                </div>`
+              )
+              .join('')
+          : '<p class="muted">No recognizable tech-stack fingerprints found in the page or headers.</p>'
+      }
+    </div>
+
     <div class="card">
       <h3>Cookies</h3>
       ${
@@ -764,6 +826,235 @@ function renderWhois(whois) {
   `;
 }
 
+// ---------- Pivot (favicon hash, tracking IDs, co-hosted, typosquat) ----------
+
+function resetPivotTab() {
+  el('typosquat-status').textContent = '';
+  el('typosquat-results').innerHTML = '';
+}
+
+function renderPivot(data) {
+  const { favicon, trackingIds, coHosted } = data;
+
+  const faviconCard = favicon && favicon.found
+    ? `<div class="card">
+        <h3>Favicon Hash</h3>
+        <div class="grid">
+          <div class="stat"><span class="label">mmh3 Hash</span><span class="value mono">${favicon.mmh3Hash}</span></div>
+          <div class="stat"><span class="label">Favicon Size</span><span class="value">${favicon.byteLength} bytes</span></div>
+        </div>
+        <p class="muted" style="margin-top:12px;">Same hash, different domain, usually means the same operator or template/kit. <a href="${escapeHtml(favicon.shodanUrl)}" target="_blank" rel="noopener" style="color:var(--accent);">Search this hash on Shodan &rarr;</a></p>
+      </div>`
+    : `<div class="card"><h3>Favicon Hash</h3><p class="muted">No favicon found (${escapeHtml(favicon?.error || 'unreachable')}).</p></div>`;
+
+  const trackingCard = trackingIds && trackingIds.length
+    ? `<div class="card">
+        <h3>Shared Tracking IDs</h3>
+        <p class="muted" style="margin-bottom:10px;">The same ID showing up on another "unrelated" site is one of the strongest signals they share an owner.</p>
+        <ul class="evidence-list">${trackingIds.map((t) => `<li>${escapeHtml(t.label)}: ${t.values.map((v) => `<code>${escapeHtml(v)}</code>`).join(', ')}</li>`).join('')}</ul>
+      </div>`
+    : `<div class="card"><h3>Shared Tracking IDs</h3><p class="muted">No recognizable analytics/tracking IDs found in the page.</p></div>`;
+
+  const coHostedCard = coHosted && coHosted.found
+    ? `<div class="card">
+        <h3>Co-Hosted Domains</h3>
+        <p class="muted" style="margin-bottom:10px;">${coHosted.count} domain(s) sharing IP <code>${escapeHtml(coHosted.ip)}</code>. On big shared hosts this can just mean unrelated neighbors &mdash; on a dedicated/small host it's a much stronger link.</p>
+        <div class="pill-row">${coHosted.domains.slice(0, 40).map((d) => `<span class="pill mono">${escapeHtml(d)}</span>`).join('')}${coHosted.domains.length > 40 ? `<span class="pill">+${coHosted.domains.length - 40} more</span>` : ''}</div>
+      </div>`
+    : `<div class="card"><h3>Co-Hosted Domains</h3><p class="muted">${escapeHtml(coHosted?.error || 'No co-hosted domains found.')}</p></div>`;
+
+  el('pivot-results').innerHTML = `${faviconCard}${trackingCard}${coHostedCard}`;
+}
+
+async function runTyposquat() {
+  if (!state.domain) return;
+  const requestedDomain = state.domain;
+  const btn = el('run-typosquat');
+  const status = el('typosquat-status');
+  btn.disabled = true;
+  status.textContent = 'Checking lookalike domains… this runs a batch of DNS lookups, give it a moment.';
+  el('typosquat-results').innerHTML = '';
+
+  try {
+    const res = await fetch(`/api/typosquat?domain=${encodeURIComponent(requestedDomain)}`);
+    const data = await res.json();
+    if (state.domain !== requestedDomain) return;
+    if (!res.ok || data.error) throw new Error(data.error || 'Typosquat scan failed');
+
+    status.textContent = `Checked ${data.checked} candidates &middot; ${data.registered.length} registered`;
+    el('typosquat-results').innerHTML = `
+      <div class="card">
+        <h3>Lookalike Domains</h3>
+        ${
+          data.registered.length
+            ? `<p class="muted" style="margin-bottom:10px;">These lookalikes of <code>${escapeHtml(data.domain)}</code> are actually registered. Some may be the brand's own defensive registrations; others may not be.</p>
+               <div class="pill-row">${data.registered.map((d) => `<span class="pill mono">${escapeHtml(d)}</span>`).join('')}</div>`
+            : '<p class="muted">None of the checked lookalike candidates are registered.</p>'
+        }
+      </div>
+    `;
+  } catch (err) {
+    if (state.domain !== requestedDomain) return;
+    status.textContent = '';
+    el('typosquat-results').innerHTML = `<div class="card"><p class="muted">${escapeHtml(err.message)}</p></div>`;
+  } finally {
+    if (state.domain === requestedDomain) btn.disabled = false;
+  }
+}
+
+el('run-typosquat').addEventListener('click', () => runTyposquat());
+
+// ---------- Case Log (history diff + investigator notes) ----------
+
+function renderCaseLog(data) {
+  const { history, notes } = data;
+
+  const changeRows = (history?.changes || [])
+    .map(
+      (c) => `<tr>
+        <td>${escapeHtml(c.field)}</td>
+        <td class="mono">${escapeHtml(JSON.stringify(c.before))}</td>
+        <td class="mono">${escapeHtml(JSON.stringify(c.after))}</td>
+      </tr>`
+    )
+    .join('');
+
+  const historyCard = !history || history.error
+    ? `<div class="card"><h3>Case History</h3><p class="muted">${escapeHtml(history?.error || 'No history available.')}</p></div>`
+    : `<div class="card">
+        <h3>Case History</h3>
+        <div class="grid" style="margin-bottom:12px;">
+          <div class="stat"><span class="label">First Investigated</span><span class="value">${escapeHtml(history.firstSeen)}</span></div>
+          <div class="stat"><span class="label">Times Investigated</span><span class="value">${history.timesInvestigated}</span></div>
+        </div>
+        ${
+          history.isFirstRun
+            ? '<p class="muted">This is the first time Bogie has looked into this domain &mdash; nothing to compare against yet. Come back later and it\'ll flag anything that changed.</p>'
+            : changeRows
+            ? `<p class="muted" style="margin-bottom:10px;">Changed since the last look (${escapeHtml(history.previousSnapshotAt)}):</p>
+               <table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${changeRows}</tbody></table>`
+            : `<p class="muted">Nothing's changed since the last time we looked (${escapeHtml(history.previousSnapshotAt)}).</p>`
+        }
+      </div>`;
+
+  const notesRows = (notes || [])
+    .slice()
+    .reverse()
+    .map(
+      (n) => `<div class="note-row" data-note-id="${escapeHtml(n.id)}">
+        <div class="note-text">${escapeHtml(n.text)}</div>
+        <div class="note-meta">
+          <span class="muted">${escapeHtml(n.at)}</span>
+          <button class="note-delete" data-note-id="${escapeHtml(n.id)}" title="Delete note">&times;</button>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  el('tab-caselog').innerHTML = `
+    ${historyCard}
+    <div class="card">
+      <h3>Investigator's Notes</h3>
+      <form id="note-form" class="note-form">
+        <textarea id="note-input" placeholder="Jot down what you found, a hunch, a follow-up..." rows="3"></textarea>
+        <button type="submit" class="secondary-btn">Pin to the Case</button>
+      </form>
+      <div class="note-list">${notesRows || '<p class="muted">No notes yet.</p>'}</div>
+    </div>
+  `;
+}
+
+// Notes are re-rendered on every search, so the form/delete buttons are
+// bound via event delegation on the (stable) tab container rather than
+// direct listeners, which would otherwise be lost each time the innerHTML
+// above gets replaced.
+el('tab-caselog').addEventListener('submit', async (e) => {
+  if (e.target.id !== 'note-form') return;
+  e.preventDefault();
+  if (!state.domain) return;
+
+  const textarea = el('note-input');
+  const text = textarea.value.trim();
+  if (!text) return;
+
+  try {
+    const res = await fetch('/api/notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: state.domain, text }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Could not save note');
+
+    const notesRes = await fetch(`/api/notes?domain=${encodeURIComponent(state.domain)}`);
+    const notesData = await notesRes.json();
+    renderCaseLog({ ...state.data, notes: notesData.notes });
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+el('tab-caselog').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.note-delete');
+  if (!btn || !state.domain) return;
+
+  try {
+    const res = await fetch('/api/notes', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: state.domain, noteId: btn.dataset.noteId }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Could not delete note');
+
+    const notesRes = await fetch(`/api/notes?domain=${encodeURIComponent(state.domain)}`);
+    const notesData = await notesRes.json();
+    renderCaseLog({ ...state.data, notes: notesData.notes });
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
+// ---------- Screenshot ----------
+
+function resetScreenshotTab() {
+  el('screenshot-status').textContent = '';
+  el('screenshot-results').innerHTML = '';
+}
+
+async function runScreenshot() {
+  if (!state.domain) return;
+  const requestedDomain = state.domain;
+  const btn = el('run-screenshot');
+  const status = el('screenshot-status');
+  btn.disabled = true;
+  status.textContent = 'Setting up the camera… launching a headless browser to grab the shot.';
+  el('screenshot-results').innerHTML = '';
+
+  try {
+    const res = await fetch(`/api/screenshot?domain=${encodeURIComponent(requestedDomain)}`);
+    const data = await res.json();
+    if (state.domain !== requestedDomain) return;
+    if (!data.captured) throw new Error(data.error || 'Could not capture a screenshot');
+
+    status.textContent = `Captured ${escapeHtml(data.finalUrl)} at ${escapeHtml(data.capturedAt)}`;
+    el('screenshot-results').innerHTML = `
+      <div class="card">
+        <h3>What the Place Looks Like</h3>
+        <img src="${data.dataUrl}" alt="Screenshot of ${escapeHtml(requestedDomain)}" style="width:100%; border-radius:var(--radius); border:1px solid var(--border);" />
+      </div>
+    `;
+  } catch (err) {
+    if (state.domain !== requestedDomain) return;
+    status.textContent = '';
+    el('screenshot-results').innerHTML = `<div class="card"><p class="muted">${escapeHtml(err.message)}</p></div>`;
+  } finally {
+    if (state.domain === requestedDomain) btn.disabled = false;
+  }
+}
+
+el('run-screenshot').addEventListener('click', () => runScreenshot());
+
 // ---------- Footprint (on-demand, moderate-tier checks) ----------
 
 function resetFootprintTab() {
@@ -804,7 +1095,7 @@ el('run-footprint').addEventListener('click', () => {
 });
 
 function renderFootprint(data) {
-  const { associatedHosts, archive, ranking, carbon, ports, blocklist } = data;
+  const { associatedHosts, archive, ranking, carbon, ports, blocklist, threatFeed } = data;
 
   // Associated hosts
   const assocCard = associatedHosts && associatedHosts.error
@@ -885,7 +1176,17 @@ function renderFootprint(data) {
         <table><thead><tr><th>Resolver</th><th>Category</th><th>Result</th></tr></thead><tbody>${blockRows}</tbody></table>
       </div>`;
 
-  el('footprint-results').innerHTML = `${assocCard}${archiveCard}${rankingCard}${carbonCard}${portsCard}${blocklistCard}`;
+  // Threat intelligence feed
+  const threatFeedCard = threatFeed && threatFeed.checked
+    ? `<div class="card">
+        <h3>Threat Intelligence</h3>
+        <p style="margin-bottom:10px;">${threatFeed.flagged ? '<span class="badge bad">Flagged as active phishing infrastructure</span>' : '<span class="badge good">Not on this list</span>'}</p>
+        <p class="muted">Checked against ${escapeHtml(threatFeed.source)} (${threatFeed.feedSize} active entries at last refresh). A "clean" result means "not currently on this one free community feed" &mdash; not a guarantee of safety.</p>
+        ${threatFeed.matchedHosts?.length ? `<div class="pill-row" style="margin-top:10px;">${threatFeed.matchedHosts.map((h) => `<span class="pill mono">${escapeHtml(h)}</span>`).join('')}</div>` : ''}
+      </div>`
+    : `<div class="card"><h3>Threat Intelligence</h3><p class="muted">${escapeHtml(threatFeed?.error || 'Could not check threat feeds.')}</p></div>`;
+
+  el('footprint-results').innerHTML = `${assocCard}${archiveCard}${rankingCard}${carbonCard}${portsCard}${blocklistCard}${threatFeedCard}`;
 }
 
 // ---------- Traceroute ----------
